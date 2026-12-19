@@ -6,9 +6,11 @@ const gamemodeselect=document.getElementById("gamemodeselect");
 const regionselect=document.getElementById("regionselect");
 const statstable=document.getElementById("statstable");
 const statsbody=document.getElementById("statsbody");
-let data=[];
+const filterbutton=document.getElementById("filterbutt");
+const filterpanel=document.getElementById("filterpanel");
 let herostats=[];
-let heroicons={};
+let heroinfos={};
+let filteredHeroStats;
 
 
 async function fetchAllheroesStats(platform,gamemode,region){
@@ -17,7 +19,6 @@ async function fetchAllheroesStats(platform,gamemode,region){
         const response= await fetch(`https://overfast-api.tekrop.fr/heroes/stats?platform=${platform}&gamemode=${gamemode}&region=${region}`);
         if(response.ok){
             herostats = await response.json();
-            console.log(herostats);
         }else{
             throw new Error("Cant fetch All heros stats !");
         }
@@ -27,16 +28,14 @@ async function fetchAllheroesStats(platform,gamemode,region){
     }
 }
 
-async function fetchHeroIcons(){
+async function fetchHeroInfos(){
     try{
         const response = await fetch("https://overfast-api.tekrop.fr/heroes");
-        if(!response.ok) throw new Error("Cant fetch heroes list");
+        if(!response.ok) throw new Error("Cant fetch heroes infos list");
         const list = await response.json();
         list.forEach( hero =>{
-            heroicons[hero.key]={ name:hero.name, portrait:hero.portrait };
-            //console.log(hero.key);
+            heroinfos[hero.key]={ name:hero.name,role:hero.role ,portrait:hero.portrait };
         });
-        //console.log(heroicons);
     }
     catch(error){
         console.error(error);
@@ -44,24 +43,35 @@ async function fetchHeroIcons(){
 }
 
 async function getAllHeroStats(){
-    statstable.hidden=true;
     statsoutput.textContent="Loading...";
-    await fetchHeroIcons();
+    await fetchHeroInfos();
     await fetchAllheroesStats(platformselect.value,gamemodeselect.value,regionselect.value);
     if(herostats.length<1){
         statsoutput.textContent="Could not load stats , try again !";
         return;
     }
+    statstable.hidden=true;
+    filterbutton.hidden=true;
+    filterpanel.hidden=true;
     statsoutput.textContent="";
-    showstats();
+    filteredHeroStats=herostats;
+    document.querySelector('.alphabitfilter[value="a_z_name"]').checked=true;
+    document.querySelectorAll("#filterroles input").forEach(x=>x.checked=false);
+    statstable.querySelectorAll("th").forEach(x=>delete x.dataset.order);
+    showstats(herostats);
 }
 
 function togglemenu(){
     menupanel.hidden=!menupanel.hidden;
 }
 
+function togglefilters(){
+    filterpanel.hidden=!filterpanel.hidden;
+}
+
 document.addEventListener("click", event=>{
     if(event.target!=menubutton && !menupanel.contains(event.target)) menupanel.hidden=true;
+    if(event.target!=filterbutton && !filterpanel.contains(event.target)) filterpanel.hidden=true;
 })
 
 function createcell(value, colorclass){
@@ -78,10 +88,10 @@ function createcell(value, colorclass){
     return td;
 }
 
-function showstats(){
+function showstats(herostats){
     statsbody.innerHTML="";
     herostats.forEach( h =>{
-        const info=heroicons[h.hero];
+        const info=heroinfos[h.hero];
         const row=document.createElement("tr");
         const herocell=document.createElement("td");
         herocell.className="herocell";
@@ -102,11 +112,7 @@ function showstats(){
         statsbody.appendChild(row);
     });
     statstable.hidden=false;
-    arrangtable("descending","Win rate")
-    //const tablelength=statstable.rows.length;
-    //console.log(`length : ${tablelength}`);
-    //let i=30;
-    //console.log(`row [${i}] : ${statstable.rows[i]}`)
+    filterbutton.hidden=false;
 }
 
 function getvalue(row,line){
@@ -121,6 +127,7 @@ function swaprows(a,b){
 }
 
 function arrangtable(type,tableLine){
+    document.querySelectorAll(".alphabitfilter").forEach(r=>r.checked=false);
     statstable.querySelectorAll("th").forEach(x=>{
         if(x.textContent.trim()!==`${tableLine} %`) delete x.dataset.order;
     })
@@ -149,3 +156,28 @@ function arrangtable(type,tableLine){
 
 }
 
+function filter(pressed){   
+    switch(pressed.value){
+        case "a_z_name":
+            filteredHeroStats.sort((a,b)=>a.hero.localeCompare(b.hero));
+            statstable.querySelectorAll("th").forEach(x=>delete x.dataset.order);
+            break;
+        case "z_a_name":
+            filteredHeroStats.sort((a,b)=>b.hero.localeCompare(a.hero));
+            statstable.querySelectorAll("th").forEach(x=>delete x.dataset.order);
+            break;
+        default:
+            const checked=document.querySelectorAll("#filterroles input:checked");
+            const roles=[...checked].map(role=>{
+                return role.value;
+            });            
+            filteredHeroStats = herostats.filter(hero=>{
+            return(roles.includes(heroinfos[hero.hero].role));
+            });
+            if(roles.length < 1) filteredHeroStats=herostats;
+            break;
+    }
+    const sorted=document.querySelector("#statstable th[data-order]");
+    showstats(filteredHeroStats);
+    if(sorted) arrangtable(sorted.dataset.order,sorted.textContent.trim().replace(" %",""));
+}
